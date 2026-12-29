@@ -22,8 +22,8 @@ _PAGE = """<!DOCTYPE html>
 <title>Side Yue ペアリングQR</title>
 <style>
 body {{ font-family: sans-serif; text-align: center; margin: 2em; color: #222; }}
-.qr {{ width: min(80vmin, 560px); margin: 1em auto; }}
-.qr svg {{ width: 100%; height: auto; }}
+.qr {{ width: min(92vmin, 900px); margin: 1em auto; background:#fff; padding:16px; }}
+.qr svg {{ width: 100%; height: auto; shape-rendering: crispEdges; }}
 .warn {{ color: #a33; font-weight: bold; }}
 </style></head>
 <body>
@@ -38,11 +38,11 @@ body {{ font-family: sans-serif; text-align: center; margin: 2em; color: #222; }
 
 def make_qr_svg(payload: str) -> str:
     """Return an inline SVG string encoding payload (pairing JSON text)."""
-    qr = segno.make(payload, error="m", boost_error=False)
+    qr = segno.make(payload, error="l", boost_error=False)
     import io
 
     buf = io.BytesIO()
-    qr.save(buf, kind="svg", scale=8, border=2, xmldecl=False, svgns=True)
+    qr.save(buf, kind="svg", scale=10, border=4, xmldecl=False, svgns=True)
     return buf.getvalue().decode("utf-8")
 
 
