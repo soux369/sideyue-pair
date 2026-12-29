@@ -82,6 +82,64 @@ def bytes_to_ibuffer(data: bytes, data_writer_cls: Any) -> Any:
     return writer.detach_buffer()
 
 
+_ADV_STATUS_NAMES: dict[int, str] = {
+    0: "Created",
+    1: "Stopped",
+    2: "Started",
+    3: "Aborted",
+    4: "StartedWithoutAllAdvertisementData",
+}
+
+
+def format_adv_status(status: Any) -> str:
+    """Format a WinRT GattServiceProviderAdvertisementStatus value with its label."""
+    try:
+        code = int(status)
+    except (TypeError, ValueError):
+        return str(status)
+    label = _ADV_STATUS_NAMES.get(code)
+    return f"{code} ({label})" if label is not None else str(code)
+
+
+def is_muse_compatible_bt_name(
+    name: str,
+    mode: AdvertisementMode = AdvertisementMode.NAME_AND_SERVICE,
+) -> bool:
+    """Return whether a Windows PC/Bluetooth name matches Muse discovery prefixes.
+
+    WinRT `GattServiceProviderAdvertisingParameters` only exposes `is_discoverable`
+    and `is_connectable`; it cannot set a custom BLE Local Name. Windows advertises
+    the PC's Bluetooth/host name instead, and `BluetoothLEAdvertisementPublisher`
+    blocks reserved AD types `0x08`/`0x09` (Shortened/Complete Local Name).
+    """
+    if not name:
+        return False
+    if mode == AdvertisementMode.NAME_ONLY:
+        return name.startswith("MuseGadget")
+    return name.startswith("MG-")
+
+
+def build_pc_name_warning(
+    pc_name: str,
+    expected_name: str,
+    mode: AdvertisementMode = AdvertisementMode.NAME_AND_SERVICE,
+) -> str | None:
+    """Return a warning message when the PC name does not match the Muse prefix."""
+    if is_muse_compatible_bt_name(pc_name, mode):
+        return None
+    target_hint = (
+        expected_name if mode == AdvertisementMode.NAME_AND_SERVICE else "MuseGadgetXXXXXX"
+    )
+    return (
+        f"WARNING: PC名「{pc_name}」は Muse 検出プレフィックスに一致しません（期待: {target_hint}）。\n"
+        "  Windows WinRT の仕様上、GattServiceProvider はカスタム Local Name を広告できず、\n"
+        "  BluetoothLEAdvertisementPublisher でも AD type 0x08/0x09 (Local Name) は OS 予約で設定不可です。\n"
+        "  そのため iPhone Muse アプリの一覧に表示されない可能性があります。\n"
+        f"  確実な対処: Windows の設定 > システム > バージョン情報 > 「この PC の名前を変更」で一時的に "
+        f"「{target_hint}」へ変更して再起動し、ペアリング完了後に「{pc_name}」へ戻してください（管理者権限が必要）。"
+    )
+
+
 def _client_id_from_session(session: Any, fallback_obj: Any) -> str:
     try:
         device_id = getattr(session, "device_id", None)
@@ -170,6 +228,12 @@ class WinRTBLETransport:
         if hasattr(self._provider, "add_advertisement_status_changed"):
             self._provider.add_advertisement_status_changed(self._on_adv_status_changed_thread)
 
+        # Note: WinRT `GattServiceProviderAdvertisingParameters` only supports
+        # `is_discoverable` and `is_connectable` (no Local Name override).
+        # Windows automatically advertises the PC name as the BLE Local Name.
+        # `BluetoothLEAdvertisementPublisher` cannot work around this because
+        # AD types 0x08/0x09 (Local Name) are reserved by Windows and it is
+        # non-connectable.
         adv_params = api["GattServiceProviderAdvertisingParameters"]()
         adv_params.is_discoverable = bool(controller.advertisement.service_uuids)
         adv_params.is_connectable = True
@@ -213,7 +277,8 @@ class WinRTBLETransport:
             return
         status = getattr(args, "status", "unknown")
         self._loop.call_soon_threadsafe(
-            self._controller.log_event, f"BLE advertisement status={status}"
+            self._controller.log_event,
+            f"BLE advertisement status={format_adv_status(status)}",
         )
 
     def _on_subscribed_clients_changed_thread(self, sender: Any, args: Any) -> None:
@@ -384,6 +449,13 @@ async def run_winrt_pairer(
             file=sys.stderr,
             flush=True,
         )
+    pc_name_warning = build_pc_name_warning(
+        pc_name,
+        controller.advertisement.local_name,
+        controller.advertisement.mode,
+    )
+    if pc_name_warning is not None:
+        print(pc_name_warning, file=sys.stderr, flush=True)
     print(
         f"In the iPhone Muse app: Settings > Devices > Developer mode > Allow community devices -> Add Device -> select {controller.advertisement.local_name} (Windows PC名: {pc_name})",
         flush=True,
@@ -405,10 +477,15 @@ async def run_winrt_pairer(
     async def _hint_after_20s() -> None:
         await asyncio.sleep(20.0)
         if not controller.did_ever_subscribe and not controller.completed:
+            name_hint = (
+                f"  2) Rename this PC temporarily to {controller.advertisement.local_name} (current: {pc_name}) and reboot, then rename it back after pairing\n"
+                if pc_name_warning is not None
+                else f"  2) Look for {controller.advertisement.local_name} or this PC's Bluetooth name ({pc_name})\n"
+            )
             print(
                 f"HINT: Still waiting for the Muse app to subscribe.\n"
                 f"  1) Confirm \"Allow community devices\" is enabled in the iPhone Muse app (Settings > Devices > Developer mode)\n"
-                f"  2) Look for {controller.advertisement.local_name} or this PC's Bluetooth name ({pc_name})\n"
+                f"{name_hint}"
                 f"  3) If your iPhone fails to connect, open iPhone Settings > Bluetooth, forget any old entry for this PC, toggle Bluetooth off/on on iPhone & Windows, and retry",
                 flush=True,
             )

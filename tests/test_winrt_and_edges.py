@@ -13,11 +13,14 @@ from typing import Any
 from dive_yue_pair.ble_winrt import (
     _client_id_from_session,
     _max_payload_from_session,
+    build_pc_name_warning,
     bytes_to_ibuffer,
+    format_adv_status,
     ibuffer_to_bytes,
+    is_muse_compatible_bt_name,
 )
 from dive_yue_pair.controller import MusePairingController
-from dive_yue_pair.protocol import MuseBLEFraming, MusePairingSession
+from dive_yue_pair.protocol import AdvertisementMode, MuseBLEFraming, MusePairingSession
 from dive_yue_pair.verify import VerifyResult
 
 try:
@@ -105,6 +108,49 @@ class TestWinRTHelpers(unittest.TestCase):
             max_pdu_size = 23
 
         self.assertEqual(_max_payload_from_session(_SmallSess()), 20)
+
+    def test_format_adv_status(self) -> None:
+        self.assertEqual(format_adv_status(0), "0 (Created)")
+        self.assertEqual(format_adv_status(1), "1 (Stopped)")
+        self.assertEqual(format_adv_status(2), "2 (Started)")
+        self.assertEqual(format_adv_status(3), "3 (Aborted)")
+        self.assertEqual(format_adv_status(4), "4 (StartedWithoutAllAdvertisementData)")
+        self.assertEqual(format_adv_status(99), "99")
+        self.assertEqual(format_adv_status("unknown"), "unknown")
+
+    def test_is_muse_compatible_bt_name(self) -> None:
+        self.assertTrue(is_muse_compatible_bt_name("MG-win"))
+        self.assertTrue(is_muse_compatible_bt_name("MG-dive"))
+        self.assertFalse(is_muse_compatible_bt_name("PCさん"))
+        self.assertFalse(is_muse_compatible_bt_name("DESKTOP-1234"))
+        self.assertFalse(is_muse_compatible_bt_name(""))
+        self.assertTrue(
+            is_muse_compatible_bt_name("MuseGadgetAABBCC", AdvertisementMode.NAME_ONLY)
+        )
+        self.assertFalse(
+            is_muse_compatible_bt_name("MG-win", AdvertisementMode.NAME_ONLY)
+        )
+
+    def test_build_pc_name_warning(self) -> None:
+        self.assertIsNone(build_pc_name_warning("MG-win", "MG-win"))
+        self.assertIsNone(build_pc_name_warning("MG-custom", "MG-win"))
+        warn = build_pc_name_warning("PCさん", "MG-win")
+        self.assertIsNotNone(warn)
+        assert warn is not None
+        self.assertIn("PCさん", warn)
+        self.assertIn("MG-win", warn)
+        self.assertIn("0x08/0x09", warn)
+        self.assertIsNone(
+            build_pc_name_warning(
+                "MuseGadget123456", "MuseGadget123456", AdvertisementMode.NAME_ONLY
+            )
+        )
+        warn_name_only = build_pc_name_warning(
+            "PCさん", "MuseGadget123456", AdvertisementMode.NAME_ONLY
+        )
+        self.assertIsNotNone(warn_name_only)
+        assert warn_name_only is not None
+        self.assertIn("MuseGadgetXXXXXX", warn_name_only)
 
 
 class TestControllerEdgeCases(unittest.IsolatedAsyncioTestCase):
