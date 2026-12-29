@@ -75,3 +75,12 @@ python -m dive_yue_pair
 Apache License 2.0（[LICENSE](LICENSE)）
 
 Side Yue 本体とは別リポジトリです。本ツールは Muse の公式ツールではありません。
+
+## リンク
+
+- Side Yue公式サイト: https://sideyue.yuechan.moe/
+- セットアップガイド（動画付き）: https://sideyue.yuechan.moe/guide.html
+- App Store: https://apps.apple.com/jp/app/side-yue/id6850306166
+- 基板ファームウェア: https://github.com/soux369/sideyue-firmware
+- PCペアリングツール: https://github.com/soux369/sideyue-pair
+- X記事「Side Yue セットアップガイド」: https://x.com/mono0261_app/status/2137904382335418616
