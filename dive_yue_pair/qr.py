@@ -23,7 +23,7 @@ _PAGE = """<!DOCTYPE html>
 <style>
 body {{ font-family: sans-serif; text-align: center; margin: 2em; color: #222; }}
 .qr {{ width: min(92vmin, 900px); margin: 1em auto; background:#fff; padding:16px; }}
-.qr svg {{ width: 100%; height: auto; shape-rendering: crispEdges; }}
+.qr svg {{ width: 100%; height: auto; aspect-ratio: 1 / 1; display:block; shape-rendering: crispEdges; }}
 .warn {{ color: #a33; font-weight: bold; }}
 </style></head>
 <body>
@@ -43,7 +43,14 @@ def make_qr_svg(payload: str) -> str:
 
     buf = io.BytesIO()
     qr.save(buf, kind="svg", scale=10, border=4, xmldecl=False, svgns=True)
-    return buf.getvalue().decode("utf-8")
+    svg = buf.getvalue().decode("utf-8")
+    # segno SVG has width/height but no viewBox; CSS width:100% then
+    # stretches it vertically in browsers. Add viewBox to keep square.
+    import re
+    m = re.search(r'width="(\d+)" height="(\d+)"', svg)
+    if m and "viewBox" not in svg:
+        svg = svg.replace(m.group(0), f'{m.group(0)} viewBox="0 0 {m.group(1)} {m.group(2)}"', 1)
+    return svg
 
 
 def show_pairing_qr(payload: str, *, wait_for_enter: bool = True,
