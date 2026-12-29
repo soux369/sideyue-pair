@@ -13,6 +13,12 @@ import sys
 from typing import Sequence
 
 from .ble_winrt import run_winrt_pairer
+from .pc_rename import (
+    apply_pc_name_direct,
+    maybe_prompt_pc_rename,
+    maybe_prompt_restore_after_pairing,
+    run_restore_pc_name_flow,
+)
 from .protocol import (
     AdvertisementMode,
     MuseBLEAdvertisement,
@@ -80,6 +86,21 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Copy pairing JSON directly to the Windows clipboard without printing it.",
     )
+    parser.add_argument(
+        "--restore-name",
+        action="store_true",
+        help="Restore the original Windows PC/Bluetooth name from the backup file.",
+    )
+    parser.add_argument(
+        "--skip-rename-prompt",
+        action="store_true",
+        help="Skip the startup PC/Bluetooth name change confirmation prompt.",
+    )
+    parser.add_argument(
+        "--apply-pc-name",
+        default=None,
+        help=argparse.SUPPRESS,
+    )
     return parser
 
 
@@ -94,21 +115,50 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
 
+    if args.apply_pc_name is not None:
+        return apply_pc_name_direct(args.apply_pc_name)
+
+    if args.restore_name:
+        return run_restore_pc_name_flow()
+
     if args.timeout <= 0:
         print("--timeout must be greater than 0", file=sys.stderr)
         return 2
 
-    try:
-        sdk_token = (read_sdk_token_file(args.token_file)
-                     if args.token_file else _prompt_token())
-    except OSError:
-        print(f"Could not read SDK token file: {args.token_file}", file=sys.stderr)
-        return 2
-    except (ValueError, EOFError, KeyboardInterrupt) as exc:
-        print(str(exc) or "cancelled", file=sys.stderr)
-        return 2
-
     adv_mode = AdvertisementMode(args.advertisement)
+
+    sdk_token: str | None = None
+    if args.token_file:
+        try:
+            sdk_token = read_sdk_token_file(args.token_file)
+        except OSError:
+            print(f"Could not read SDK token file: {args.token_file}", file=sys.stderr)
+            return 2
+        except (ValueError, EOFError, KeyboardInterrupt) as exc:
+            print(str(exc) or "cancelled", file=sys.stderr)
+            return 2
+
+    try:
+        interactive = sys.stdin.isatty()
+    except Exception:
+        interactive = False
+
+    if not args.skip_rename_prompt and interactive:
+        renamed = maybe_prompt_pc_rename(
+            requested_name=args.name,
+            mode=adv_mode,
+            pause_on_success=True,
+        )
+        if renamed:
+            return 0
+
+    if sdk_token is None:
+        try:
+            sdk_token = _prompt_token()
+        except (ValueError, EOFError, KeyboardInterrupt) as exc:
+            print(str(exc) or "cancelled", file=sys.stderr)
+            return 2
+
     holder: dict = {}
     # QR mode without --save-file: nothing is written to disk.
     save_file = args.save_file or not args.qr
@@ -142,6 +192,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 
         show_pairing_qr(record.to_json())
         print("完了しました。このウィンドウを閉じてください。")
+    if not args.skip_rename_prompt and interactive:
+        maybe_prompt_restore_after_pairing()
     return 0
 
 
