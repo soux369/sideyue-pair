@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dive-yue-pair"
+version = "0.2.0"
+description = "Windows BLE pairing tool for Dive Yue (Muse Community Pairing v5)"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "cryptography>=42.0.0",
+    "segno>=1.6",
+    "winrt-runtime>=2.0.0; sys_platform == 'win32'",
+    "winrt-Windows.Foundation>=2.0.0; sys_platform == 'win32'",
+    "winrt-Windows.Foundation.Collections>=2.0.0; sys_platform == 'win32'",
+    "winrt-Windows.Storage.Streams>=2.0.0; sys_platform == 'win32'",
+    "winrt-Windows.Devices.Bluetooth>=2.0.0; sys_platform == 'win32'",
+    "winrt-Windows.Devices.Bluetooth.GenericAttributeProfile>=2.0.0; sys_platform == 'win32'",
+]
+
+[project.scripts]
+dive-yue-pair = "dive_yue_pair.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["dive_yue_pair*"]
